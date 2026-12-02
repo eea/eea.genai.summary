@@ -3,6 +3,10 @@ Changelog
 
 2.2-dev0 - (unreleased)
 ---------------------------
+* Change: refuse ``@llm-summary`` and ``@llm-summary-batch`` with 403 when the
+  GenAI master switch is off, instead of failing with 500 inside the agent.
+* Fix: ``@llm-summary`` honours the per-content ``allow_llm_summary`` opt-out;
+  it was only applied by the batch endpoint.
 
 2.1 - (2026-10-29)
 ---------------------------
