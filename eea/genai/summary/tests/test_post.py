@@ -5,12 +5,15 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from eea.genai.core.errors import AgentDisabled
 from eea.genai.summary.restapi.post import (
     MAX_BATCH_LIMIT,
     _as_int,
     LLMSummaryBatchPost,
+    LLMSummaryPost,
     parse_batch_params,
 )
+from eea.genai.summary.settings import is_summary_allowed
 
 
 class TestAsInt(unittest.TestCase):
@@ -253,6 +256,104 @@ class TestBatchReplyStatus(unittest.TestCase):
         self.assertEqual(svc.request.response.setStatus.call_args[0][0], 400)
         self.assertIn("limit", response["error"])
         mock_api.portal.get_tool.assert_not_called()
+
+
+class TestSummaryGuards(unittest.TestCase):
+    """The master switch and the per-content opt-out refuse with 403."""
+
+    def _service(self, cls, context=None, body=None):
+        service = cls()
+        service.context = context or SimpleNamespace(
+            absolute_url=lambda: "http://nohost/plone/doc", title="Doc"
+        )
+        service.request = SimpleNamespace(
+            get=lambda key, default=None: (
+                json.dumps(body or {}) if key == "BODY" else default
+            ),
+            response=SimpleNamespace(setStatus=Mock()),
+        )
+        return service
+
+    def test_single_summary_refused_when_genai_is_disabled(self):
+        service = self._service(LLMSummaryPost)
+        with patch(
+            "eea.genai.summary.restapi.post.require_genai_enabled",
+            side_effect=AgentDisabled("GenAI features are disabled"),
+        ), patch(
+            "eea.genai.summary.restapi.post.generate_summary_for"
+        ) as generate:
+            response = service.reply()
+        self.assertEqual(service.request.response.setStatus.call_args[0][0], 403)
+        self.assertIn("disabled", response["error"])
+        generate.assert_not_called()
+
+    def test_single_summary_refused_for_opted_out_content(self):
+        context = SimpleNamespace(
+            allow_llm_summary=False,
+            absolute_url=lambda: "http://nohost/plone/doc",
+            title="Doc",
+        )
+        service = self._service(LLMSummaryPost, context=context)
+        with patch(
+            "eea.genai.summary.restapi.post.generate_summary_for"
+        ) as generate:
+            response = service.reply()
+        self.assertEqual(service.request.response.setStatus.call_args[0][0], 403)
+        self.assertIn("disabled for this content", response["error"])
+        generate.assert_not_called()
+
+    def test_unsaved_form_value_wins_over_the_stored_one(self):
+        context = SimpleNamespace(
+            allow_llm_summary=True,
+            absolute_url=lambda: "http://nohost/plone/doc",
+            title="Doc",
+        )
+        service = self._service(
+            LLMSummaryPost,
+            context=context,
+            body={"properties": {"allow_llm_summary": False}},
+        )
+        with patch(
+            "eea.genai.summary.restapi.post.generate_summary_for"
+        ) as generate:
+            response = service.reply()
+        self.assertEqual(service.request.response.setStatus.call_args[0][0], 403)
+        self.assertIn("disabled for this content", response["error"])
+        generate.assert_not_called()
+
+    def test_batch_summary_refused_when_genai_is_disabled(self):
+        service = self._service(LLMSummaryBatchPost, body={"limit": 5})
+        with patch(
+            "eea.genai.summary.restapi.post.require_genai_enabled",
+            side_effect=AgentDisabled("GenAI features are disabled"),
+        ), patch("eea.genai.summary.restapi.post.api") as mock_api:
+            response = service.reply()
+        self.assertEqual(service.request.response.setStatus.call_args[0][0], 403)
+        self.assertIn("disabled", response["error"])
+        mock_api.portal.get_tool.assert_not_called()
+
+
+class TestIsSummaryAllowed(unittest.TestCase):
+    def test_missing_behavior_field_allows(self):
+        self.assertTrue(is_summary_allowed(SimpleNamespace()))
+
+    def test_form_value_overrides_the_stored_one(self):
+        obj = SimpleNamespace(allow_llm_summary=True)
+        self.assertFalse(is_summary_allowed(obj, {"allow_llm_summary": False}))
+        obj = SimpleNamespace(allow_llm_summary=False)
+        self.assertTrue(is_summary_allowed(obj, {"allow_llm_summary": True}))
+
+    def test_other_properties_are_ignored(self):
+        obj = SimpleNamespace(allow_llm_summary=False)
+        self.assertFalse(is_summary_allowed(obj, {"title": "Doc"}))
+
+    def test_explicit_true_allows(self):
+        self.assertTrue(is_summary_allowed(SimpleNamespace(allow_llm_summary=True)))
+
+    def test_explicit_false_blocks(self):
+        self.assertFalse(
+            is_summary_allowed(SimpleNamespace(allow_llm_summary=False))
+        )
 
 
 if __name__ == "__main__":
