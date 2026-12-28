@@ -30,6 +30,19 @@ def require_image_ai_enabled():
         raise AgentDisabled("Image AI features are disabled in the controlpanel")
 
 
+def require_genai_enabled():
+    """Reject summary generation when the GenAI master switch is off."""
+    if not is_enabled():
+        raise AgentDisabled("GenAI features are disabled in the controlpanel")
+
+
+def is_summary_allowed(obj, properties=None):
+    """False only when the behavior or the unsaved form opted out."""
+    if isinstance(properties, dict) and "allow_llm_summary" in properties:
+        return properties["allow_llm_summary"] is not False
+    return getattr(obj, "allow_llm_summary", True) is not False
+
+
 def get_image_ai_limits():
     """Return the shared title/alt and description character limits."""
     return (

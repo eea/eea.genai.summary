@@ -11,8 +11,10 @@ from plone.restapi.deserializer import json_body
 from plone.restapi.services import Service
 from zope.interface import alsoProvides
 
+from eea.genai.core.errors import AgentDisabled
 from eea.genai.summary.behaviors import ILLMSummary
 from eea.genai.summary.generate import generate_summary_for
+from eea.genai.summary.settings import is_summary_allowed, require_genai_enabled
 
 logger = logging.getLogger("eea.genai.summary")
 
@@ -62,8 +64,12 @@ class LLMSummaryPost(Service):
     def reply(self):
         _disable_csrf(self.request)
         try:
+            require_genai_enabled()
             body = json_body(self.request)
             properties = body.get("properties", {})
+            if not is_summary_allowed(self.context, properties):
+                self.request.response.setStatus(403)
+                return {"error": "AI summary is disabled for this content"}
             fields = generate_summary_for(
                 self.context, self.request, properties=properties
             )
@@ -72,6 +78,9 @@ class LLMSummaryPost(Service):
                 "title": self.context.title,
                 **fields,
             }
+        except AgentDisabled as e:
+            self.request.response.setStatus(403)
+            return {"error": str(e)}
         except Exception as e:
             logger.error(
                 "LLM summary generation failed for %s: %s",
@@ -92,6 +101,11 @@ class LLMSummaryBatchPost(Service):
 
     def reply(self):
         _disable_csrf(self.request)
+        try:
+            require_genai_enabled()
+        except AgentDisabled as e:
+            self.request.response.setStatus(403)
+            return {"error": str(e)}
         body = json_body(self.request)
         limit, offset, force, error = parse_batch_params(body)
         if error:
@@ -126,7 +140,7 @@ class LLMSummaryBatchPost(Service):
                 continue
             if not ILLMSummary.providedBy(obj):
                 continue
-            if getattr(obj, "allow_llm_summary", False):
+            if is_summary_allowed(obj):
                 eligible.append(obj)
 
         total = len(eligible)

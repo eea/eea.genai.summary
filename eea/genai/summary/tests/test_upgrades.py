@@ -128,17 +128,21 @@ class TestImageAIRegistryUpgrade(unittest.TestCase):
         self.assertEqual(image.image_title_alt_max_length, 80)
         self.assertEqual(image.image_description_max_length, 500)
 
-    def test_composed_controlpanel_proxy_can_read_image_fields_after_upgrade(self):
+    def test_composed_controlpanel_hides_image_fields_until_installed(self):
+        """An uninstalled section must not break the controlpanel proxy."""
         from eea.genai.core.interfaces import IGenAISettingsSection
         from eea.genai.summary.settings import ImageAISettingsSection
         from zope.component import provideUtility
 
         provideUtility(ImageAISettingsSection(), IGenAISettingsSection, name="image")
-        schema = get_controlpanel_schema()
-        with self.assertRaisesRegex(KeyError, "image_ai_enabled"):
-            self.registry.forInterface(schema, prefix=GENAI_SETTINGS_PREFIX)
+        before = self.registry.forInterface(
+            get_controlpanel_schema(), prefix=GENAI_SETTINGS_PREFIX
+        )
+        self.assertFalse(hasattr(before, "image_ai_enabled"))
         install_image_ai_settings(self.setup_tool)
-        settings = self.registry.forInterface(schema, prefix=GENAI_SETTINGS_PREFIX)
+        settings = self.registry.forInterface(
+            get_controlpanel_schema(), prefix=GENAI_SETTINGS_PREFIX
+        )
         self.assertFalse(settings.image_ai_enabled)
         self.assertEqual(settings.image_title_alt_max_length, 40)
 

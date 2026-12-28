@@ -24,10 +24,15 @@ from eea.genai.summary.settings import (
 
 class TestImageAISettings(unittest.TestCase):
     def test_contributed_fields_form_an_image_controlpanel_group(self):
+        from plone.registry.fieldfactory import choicePersistentFieldAdapter
         from plone.restapi.types.utils import get_fieldset_infos, get_fieldsets
-        from eea.genai.core.interfaces import IGenAISettingsSection
+        from eea.genai.core.interfaces import IGenAISettings, IGenAISettingsSection
         from eea.genai.core.settings import get_controlpanel_schema
 
+        provideAdapter(choicePersistentFieldAdapter)
+        # Sections are composed only once their records are installed.
+        self.registry.registerInterface(IGenAISettings)
+        self.registry.registerInterface(IImageAISettings, prefix=GENAI_SETTINGS_PREFIX)
         provideUtility(ImageAISettingsSection(), IGenAISettingsSection, name="image")
         fieldsets = get_fieldset_infos(
             get_fieldsets(None, TestRequest(), get_controlpanel_schema())
