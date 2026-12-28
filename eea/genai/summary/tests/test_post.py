@@ -279,9 +279,7 @@ class TestSummaryGuards(unittest.TestCase):
         with patch(
             "eea.genai.summary.restapi.post.require_genai_enabled",
             side_effect=AgentDisabled("GenAI features are disabled"),
-        ), patch(
-            "eea.genai.summary.restapi.post.generate_summary_for"
-        ) as generate:
+        ), patch("eea.genai.summary.restapi.post.generate_summary_for") as generate:
             response = service.reply()
         self.assertEqual(service.request.response.setStatus.call_args[0][0], 403)
         self.assertIn("disabled", response["error"])
@@ -294,9 +292,7 @@ class TestSummaryGuards(unittest.TestCase):
             title="Doc",
         )
         service = self._service(LLMSummaryPost, context=context)
-        with patch(
-            "eea.genai.summary.restapi.post.generate_summary_for"
-        ) as generate:
+        with patch("eea.genai.summary.restapi.post.generate_summary_for") as generate:
             response = service.reply()
         self.assertEqual(service.request.response.setStatus.call_args[0][0], 403)
         self.assertIn("disabled for this content", response["error"])
@@ -313,9 +309,7 @@ class TestSummaryGuards(unittest.TestCase):
             context=context,
             body={"properties": {"allow_llm_summary": False}},
         )
-        with patch(
-            "eea.genai.summary.restapi.post.generate_summary_for"
-        ) as generate:
+        with patch("eea.genai.summary.restapi.post.generate_summary_for") as generate:
             response = service.reply()
         self.assertEqual(service.request.response.setStatus.call_args[0][0], 403)
         self.assertIn("disabled for this content", response["error"])
@@ -351,9 +345,7 @@ class TestIsSummaryAllowed(unittest.TestCase):
         self.assertTrue(is_summary_allowed(SimpleNamespace(allow_llm_summary=True)))
 
     def test_explicit_false_blocks(self):
-        self.assertFalse(
-            is_summary_allowed(SimpleNamespace(allow_llm_summary=False))
-        )
+        self.assertFalse(is_summary_allowed(SimpleNamespace(allow_llm_summary=False)))
 
 
 if __name__ == "__main__":
