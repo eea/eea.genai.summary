@@ -1,6 +1,9 @@
 Changelog
 =========
 
+2.3-dev0 - (unreleased)
+---------------------------
+
 2.2 - (2026-12-28)
 ---------------------------
 * Change: refuse ``@llm-summary`` and ``@llm-summary-batch`` with 403 when the
