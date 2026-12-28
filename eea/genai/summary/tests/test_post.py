@@ -16,6 +16,17 @@ from eea.genai.summary.restapi.post import (
 from eea.genai.summary.settings import is_summary_allowed
 
 
+def _make_request(body=None):
+    return SimpleNamespace(
+        method="POST",
+        getHeader=lambda name, default=None: default,
+        get=lambda key, default=None: (
+            json.dumps({} if body is None else body) if key == "BODY" else default
+        ),
+        response=SimpleNamespace(setStatus=Mock()),
+    )
+
+
 class TestAsInt(unittest.TestCase):
     def test_int_passes_through(self):
         self.assertEqual(_as_int(10), 10)
@@ -111,12 +122,7 @@ class TestBatchReplyStatus(unittest.TestCase):
     def _run(self, body, objects):
         svc = LLMSummaryBatchPost()
         svc.context = SimpleNamespace()
-        svc.request = SimpleNamespace(
-            get=lambda key, default=None: (
-                json.dumps(body) if key == "BODY" else default
-            ),
-            response=SimpleNamespace(setStatus=Mock()),
-        )
+        svc.request = _make_request(body)
         brains = [SimpleNamespace(getObject=lambda o=o: o) for o in objects]
 
         with (
@@ -137,12 +143,7 @@ class TestBatchReplyStatus(unittest.TestCase):
         ]
         svc = LLMSummaryBatchPost()
         svc.context = SimpleNamespace()
-        svc.request = SimpleNamespace(
-            get=lambda key, default=None: (
-                json.dumps({"force": True}) if key == "BODY" else default
-            ),
-            response=SimpleNamespace(setStatus=Mock()),
-        )
+        svc.request = _make_request({"force": True})
         brains = [SimpleNamespace(getObject=lambda o=o: o) for o in objs]
         with (
             patch("eea.genai.summary.restapi.post.api") as mock_api,
@@ -167,12 +168,7 @@ class TestBatchReplyStatus(unittest.TestCase):
         mock_gen.side_effect = [RuntimeError("boom"), {"llm_summary": "B"}]
         svc = LLMSummaryBatchPost()
         svc.context = SimpleNamespace()
-        svc.request = SimpleNamespace(
-            get=lambda key, default=None: (
-                json.dumps({"force": True}) if key == "BODY" else default
-            ),
-            response=SimpleNamespace(setStatus=Mock()),
-        )
+        svc.request = _make_request({"force": True})
         brains = [SimpleNamespace(getObject=lambda o=o: o) for o in objs]
         with (
             patch("eea.genai.summary.restapi.post.api") as mock_api,
@@ -218,12 +214,7 @@ class TestBatchReplyStatus(unittest.TestCase):
         mock_gen.return_value = {"llm_summary": ""}
         svc = LLMSummaryBatchPost()
         svc.context = SimpleNamespace()
-        svc.request = SimpleNamespace(
-            get=lambda key, default=None: (
-                json.dumps({"force": True}) if key == "BODY" else default
-            ),
-            response=SimpleNamespace(setStatus=Mock()),
-        )
+        svc.request = _make_request({"force": True})
         brains = [SimpleNamespace(getObject=lambda o=o: o) for o in objs]
         with (
             patch("eea.genai.summary.restapi.post.api") as mock_api,
@@ -245,12 +236,7 @@ class TestBatchReplyStatus(unittest.TestCase):
     def test_invalid_limit_returns_400(self):
         svc = LLMSummaryBatchPost()
         svc.context = SimpleNamespace()
-        svc.request = SimpleNamespace(
-            get=lambda key, default=None: (
-                json.dumps({"limit": 0}) if key == "BODY" else default
-            ),
-            response=SimpleNamespace(setStatus=Mock()),
-        )
+        svc.request = _make_request({"limit": 0})
         with patch("eea.genai.summary.restapi.post.api") as mock_api:
             response = svc.reply()
         self.assertEqual(svc.request.response.setStatus.call_args[0][0], 400)
@@ -266,12 +252,7 @@ class TestSummaryGuards(unittest.TestCase):
         service.context = context or SimpleNamespace(
             absolute_url=lambda: "http://nohost/plone/doc", title="Doc"
         )
-        service.request = SimpleNamespace(
-            get=lambda key, default=None: (
-                json.dumps(body or {}) if key == "BODY" else default
-            ),
-            response=SimpleNamespace(setStatus=Mock()),
-        )
+        service.request = _make_request(body)
         return service
 
     def test_single_summary_refused_when_genai_is_disabled(self):
